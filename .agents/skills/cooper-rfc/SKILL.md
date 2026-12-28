@@ -29,14 +29,17 @@ Use `cooper-rfc` for large epics, multi-capability changes, major refactors, or 
 - **[Troop](https://github.com/twoBoots/troop) Worktree Isolation:** Spawn a dedicated RFC worktree via `git agent-start <rfc_id>` to keep the main trunk clean.
 - **Living Spec Grounding:** Always inspect all relevant capability specs under `.cooper/specs/` before proposing changes.
 - **Draft PR Collaboration:** Leverage GitHub/GitLab Draft PRs (`gh pr create --draft`) as the collaborative review surface for RFC markdown and spec diffs.
-- **Sequential Questioning (CRITICAL):** Ask discovery questions strictly one at a time in text chat and await user response before proceeding.
+- **Interactive Question Protocol (Mandatory):** When presenting single-choice or multiple-choice questions, options, or confirmations, agents MUST invoke available interactive question tools (e.g. `ask_question`) rather than printing text choice lists in chat. Plain text chat lists are strictly a fallback when no interactive question tool exists in the environment.
+- **Context-Aware Suggestions:** Provide single-choice or multiple-choice options with context-aware suggestions. Prefix preferred choices with `(Recommended: <explanation>)`.
+- **Sequential Questioning:** When falling back to text chat, ask questions strictly one at a time and await user response before proceeding.
+- **Native File Tools Mandate:** Always use dedicated file tools (`view_file`, `write_to_file`, `replace_file_content`) for file operations. Do NOT use shell pipes, stream editors (`sed`, `awk`), heredocs (`cat << 'EOF'`), or stream redirections to create or modify files.
 
 ---
 
 ## 1. Handshake & Context Initialization
 
-1. **Verify Handshake Index:** Check for `.cooper/index.md`.
-   - **If Missing:** Announce: *"Cooper is not initialized in this repository. I cannot find `.cooper/index.md`."*
+1. **Verify Handshake Index & Mode:** Check for `.cooper/index.md` and read `.cooper/config.json` (`baseline` or `full`).
+   - **If `.cooper/index.md` is Missing:** Announce: *"Cooper is not initialized in this repository. I cannot find `.cooper/index.md`."*
    - Ask if the user wants to run `cooper-setup`. If approved, invoke `cooper-setup`. If denied, HALT.
 2. **Load Project Baseline:**
    - Product Definition (`.cooper/definition/product.md`)
@@ -66,7 +69,7 @@ Use `cooper-rfc` for large epics, multi-capability changes, major refactors, or 
 
 ## 3. Interactive Architectural Discovery
 
-Conduct a focused discovery session (asking questions one at a time) covering:
+Conduct a focused discovery session using interactive question tools (e.g. `ask_question`, falling back to single text chat questions if unavailable) covering:
 
 1. **Problem Statement & Motivation:** What problem does this solve, who does it impact, and why now?
 2. **Architectural Alternatives Considered:** What approaches were evaluated (e.g., Approach A vs Approach B) and what are the trade-offs?
@@ -80,7 +83,10 @@ Conduct a focused discovery session (asking questions one at a time) covering:
 
 ## 4. Draft RFC Artifacts
 
-Inside `.worktrees/<rfc_id>/.cooper/active/<rfc_id>/`, generate:
+Check `.cooper/config.json` for repository mode:
+
+- **In `baseline` mode:** The **Draft PR body** is the RFC document (containing Summary & Motivation, Architecture, Alternatives Considered, Security/Rollout, Open Questions, Decomposed Implementation Tracks, and Reviewer Actions). On the RFC branch, propose living specification (`.cooper/specs/`) and/or `.cooper/definition/` diffs directly rather than committing `.cooper/active/<rfc_id>/` or `.cooper/tracks.md` to `main`.
+- **In `full` mode:** Inside `.worktrees/<rfc_id>/.cooper/active/<rfc_id>/` (using native file tools like `write_to_file`), generate the full RFC artifact bundle below:
 
 ### 4.1 `rfc.md` (The Architecture & Design Proposal)
 ```markdown
@@ -113,6 +119,7 @@ Inside `.worktrees/<rfc_id>/.cooper/active/<rfc_id>/`, generate:
 ### 4.2 `spec-deltas/<capability>/spec.md` (Living Spec Diffs)
 For every impacted capability spec under `.cooper/specs/`:
 - Detail requirement additions (`+`) and removals/modifications (`-`) using GIVEN / WHEN / THEN format.
+- **Living Files Stand Alone:** Keep Spec Deltas free of ticket/issue/PR/track numbers, decision or open-question markers (`D14`, `DEC-1`, `OQ-4`), and bare section numbers (`§4.2`, `section 3`, including self-references - use exact heading names instead). Approved or archived RFCs and frozen macro contracts are frozen artifacts and may be cited outside requirement text by file path and exact heading name.
 
 ### 4.3 `tracks-breakdown.md` (Implementation Track Decomposition)
 Break down the proposed architecture into a sequential or parallel set of concrete execution tracks:
@@ -173,7 +180,7 @@ Once initial drafts are generated:
    ### Reviewer Actions
    - **Feedback**: Leave line comments or general comments on open questions and architecture trade-offs.
    - **Approve**: Submit a standard GitHub review approval (`Approve`) or comment `/approve` once architecture and living spec deltas are aligned.
-   - **Graduation**: Approval triggers track registration in `.cooper/tracks.md` and transitions the PR to Ready for Merge.
+   - **Graduation**: Approval triggers track registration in `.cooper/tracks.md` (in `full` mode) and transitions the PR to Ready for Merge.
    ```
    Then execute:
    ```bash
@@ -220,31 +227,31 @@ Allow agents or users to inspect PR status and discussions at any time (e.g. *"R
 ### 6.2 RFC Approval, Track Registration & User Merge Gate
 Once PR approval is detected (via GitHub native review approval, `/approve` comment trigger, or explicit user sign-off):
 
-1. **Mark RFC Approved:**
-   - Update `metadata.json` status to `"approved"`.
-   - Update `rfc.md` header status to `Approved`.
-   - Commit status change: `git commit -am "docs(rfc): Mark RFC '<rfc_id>' as approved"`.
-2. **Register RFC & Child Tracks in Tracks Registry (`.cooper/tracks.md`):**
-   - Append the approved RFC and its decomposed implementation tracks to `.cooper/tracks.md`:
-     ```markdown
-     - [ ] **RFC: <Initiative Title>** (`<rfc_id>`)
-       - RFC Doc: `.cooper/active/<rfc_id>/rfc.md`
-       - Status: Approved
-       - Decomposed Tracks:
-         - [ ] Track: `<track_id_1>` (Scope: <description>)
-         - [ ] Track: `<track_id_2>` (Scope: <description>)
-     ```
-   - Commit tracks registry update: `git commit -am "chore(cooper): Register RFC '<rfc_id>' tracks"`.
-   - Push to remote: `git push origin <rfc_id>`.
-3. **User Merge Gate (Mandatory Human Sign-Off):**
+1. **Mode-Aware Graduation:**
+   - **In `baseline` mode:**
+     - Ensure the Draft PR body reflects final resolved decisions and decomposed child tracks (tracked via GitHub Issues/PRs and `git troop`, without `.cooper/tracks.md`).
+     - Ensure any temporary working files under `.cooper/active/<rfc_id>/` are removed before merge so only approved `.cooper/specs/` and `.cooper/definition/` diffs land on `main`.
+   - **In `full` mode:**
+     - Update `metadata.json` status to `"approved"` and `rfc.md` header status to `Approved`, then commit: `git commit -am "docs(rfc): Mark RFC '<rfc_id>' as approved"`.
+     - Append the approved RFC and its decomposed implementation tracks to `.cooper/tracks.md`:
+       ```markdown
+       - [ ] **RFC: <Initiative Title>** (`<rfc_id>`)
+         - RFC Doc: `.cooper/active/<rfc_id>/rfc.md`
+         - Status: Approved
+         - Decomposed Tracks:
+           - [ ] Track: `<track_id_1>` (Scope: <description>)
+           - [ ] Track: `<track_id_2>` (Scope: <description>)
+       ```
+     - Commit tracks registry update: `git commit -am "chore(cooper): Register RFC '<rfc_id>' tracks"`.
+     - Push to remote: `git push origin <rfc_id>`.
+2. **User Merge Gate (Mandatory Human Sign-Off):**
    - Mark the PR ready for review/merge:
      ```bash
      gh pr ready
      ```
-   - Announce to the user:
-     > *"The RFC, Living Spec Deltas, and decomposed tracks are finalized and registered in `.cooper/tracks.md`. Please review and **merge the Pull Request to `main`** on GitHub/GitLab to commit the approved architectural foundation before starting track implementation."*
+   - Announce to the user that the RFC is finalized and ready for human maintainer merge to `main`.
    - **PAUSE** and await explicit user confirmation that the PR has been merged into `main`.
-4. **Handoff to Track Implementation:**
+3. **Handoff to Track Implementation:**
    - After the PR is merged to `main`, the decomposed child tracks can now be independently picked up and implemented using `cooper-new-track` and `cooper-implement` in their respective [Troop](https://github.com/twoBoots/troop) worktrees (`git agent-start <track_id_1>`).
    - Teardown the RFC worktree:
      ```bash
